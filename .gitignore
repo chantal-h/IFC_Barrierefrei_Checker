@@ -223,3 +223,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 hsluenv/
+
+# Automatisch generierte Prüfergebnisse
+03_ergebnisse/
