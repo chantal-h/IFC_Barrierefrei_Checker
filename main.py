@@ -7,15 +7,16 @@ def main():
 
     config = load_config()
 
-    print("Config geladen.")
+    print("Config geladen")
 
     model = load_ifc(config["ifc_path"])
 
-    print("IFC geladen.")
+    print("IFC geladen")
 
     rules = load_rules(config["rules_path"])
 
-    print("Prüfregeln geladen.")
+    print("Excel-Prüfregeln geladen")
+
     print(rules)
 
 

@@ -1,5 +1,5 @@
 {
-    "ifc_path": "data/gebaeude.ifc",
+    "ifc_path": "data/testhaus.ifc",
     "rules_path": "rules_data/pruefregeln.xlsx",
     "output_path": "output/result.xlsx"
 }
