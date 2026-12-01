@@ -1,5 +1,9 @@
 {
-    "ifc_path": "data/testhaus.ifc",
-    "rules_path": "rules_data/pruefregeln.xlsx",
-    "output_path": "output/result.xlsx"
+    "ifc_paths": [
+        "01_ifc_modelle/YOND-AR_Ausbau.ifc",
+        "01_ifc_modelle/YOND-AR_Fassade.ifc",
+        "01_ifc_modelle/YOND-AR_Raeume.ifc"
+    ],
+    "rules_path": "02_pruefregeln/pruefregeln.xlsx",
+    "output_path": "03_ergebnisse/result.xlsx"
 }
