@@ -33,11 +33,15 @@ def check_door_width(door_data, rules):
             "Modell": door["Modell"],
             "Bauteil": door["Name"],
             "GlobalId": door["GlobalId"],
+            "Geschoss": door["Geschoss"],
+            "X": door["X"],
+            "Y": door["Y"],
+            "Z": door["Z"],
             "Sollwert": limit,
             "Gesamtbreite": width,
             "Einheit": "m",
             "Vorprüfung": status,
             "Normprüfung": "Nicht prüfbar"
         })
-
+        
     return results

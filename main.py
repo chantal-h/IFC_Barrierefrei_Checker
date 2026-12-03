@@ -5,6 +5,7 @@ from ifc_reader import load_ifc_models, analyse_ifc, get_door_data
 from rules import load_rules
 from checker import check_door_width
 from results import export_results
+from ifc_reader import get_room_data, find_nearby_rooms
 
 
 def main():
@@ -30,6 +31,47 @@ def main():
 
     results = check_door_width(all_doors, rules)
 
+    room_data = get_room_data(models)
+
+    room_data = get_room_data(models)
+
+    print("\nAnzahl ausgelesener Räume:", len(room_data))
+
+    print("\n--- Raumzuordnung der Problemstellen ---")
+
+    for result in results:
+
+        result["Raumkandidaten"] = ""
+        result["Raumzuordnung"] = "Nicht untersucht"
+
+        if result["Vorprüfung"] == "Vorprüfung nicht bestanden":
+
+            nearby_rooms = find_nearby_rooms(
+                result, room_data
+            )
+
+            if nearby_rooms:
+
+                room_names = []
+
+                for room in nearby_rooms:
+
+                    room_names.append(
+                        f"{room['Raumnummer']} - {room['Raumname']}"
+                    )
+
+                result["Raumkandidaten"] = " | ".join(room_names)
+
+                result["Raumzuordnung"] = "Geometrisch vermutet"
+
+            else:
+
+                result["Raumzuordnung"] = "Keine Räume gefunden"
+
+            print("\nProblemstelle:", result["Bauteil"])
+            print("Geschoss:", result["Geschoss"])
+            print("Raumkandidaten:", result["Raumkandidaten"])
+
     print("\n--- Prüfergebnisse R001 ---")
 
     if results:
@@ -38,6 +80,10 @@ def main():
 
         print(results_table[[
             "Bauteil",
+            "Geschoss",
+            "X",
+            "Y",
+            "Z",
             "Sollwert",
             "Gesamtbreite",
             "Vorprüfung"
