@@ -13,7 +13,7 @@ from ifcopenshell.util.shape import (
     get_faces
 )
 
-from regeldatenbank.pruefung import (
+from pruefmethoden.eigene_regeln import (
     geschoss as get_element_storey
 )
 

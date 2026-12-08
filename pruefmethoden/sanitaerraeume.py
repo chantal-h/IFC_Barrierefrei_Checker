@@ -3,7 +3,7 @@ import math
 import re
 import ifcopenshell
 
-from config import load_config
+from konfiguration import load_config
 
 from ifcopenshell.util.element import get_psets
 

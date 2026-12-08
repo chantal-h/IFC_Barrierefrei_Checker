@@ -3,16 +3,16 @@
 
 import pandas as pd
 
-from ifc_reader import (
+from ifc_daten.bauteildaten import (
     load_ifc_models,
     get_door_data,
     get_room_data,
     find_nearby_rooms
 )
 
-from checker import check_door_width
+from pruefmethoden.tueren import check_door_width
 
-from regeldatenbank.pruefung import (
+from pruefmethoden.eigene_regeln import (
     pruefe_eigene_regel
 )
 

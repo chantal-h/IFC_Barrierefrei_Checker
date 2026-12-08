@@ -11,16 +11,16 @@ from io import BytesIO
 import pandas as pd
 import streamlit as st
 
-from config import load_config
-from rules import load_rules
+from konfiguration import load_config
+from regeldatenbank.standardregeln import load_rules
 from pruefsteuerung import run_checks
 
-from viewer_3d import (
+from darstellung.gebaeudemodell import (
     create_3d_view,
     get_storey_names
 )
 
-from regeldatenbank.editor import (
+from regeldatenbank.regeleditor import (
     display_saved_rules,
     display_rule_editor
 )

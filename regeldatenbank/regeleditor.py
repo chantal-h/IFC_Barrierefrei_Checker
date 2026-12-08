@@ -3,8 +3,8 @@ import streamlit as st
 import sqlite3
 import math
 
-from config import load_config
-from rules import load_rules
+from konfiguration import load_config
+from regeldatenbank.standardregeln import load_rules
 
 from regeldatenbank.speicher import (
     regel_speichern,

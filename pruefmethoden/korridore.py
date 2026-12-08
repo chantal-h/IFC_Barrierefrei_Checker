@@ -1,17 +1,17 @@
 
 import math
 
-from korridor_ifc_reader import (
+from ifc_daten.raumgeometrie import (
     get_corridor_data,
     einstufung
 )
 
-from korridor_checker import (
+from pruefmethoden.korridor_checker import (
     check_corridor_width,
     check_corridor_height
 )
 
-from regeldatenbank.pruefung import geschoss
+from pruefmethoden.eigene_regeln import geschoss
 
 
 # ==========================================

@@ -1,11 +1,11 @@
 import pandas as pd
 
-from config import load_config
-from ifc_reader import load_ifc_models, analyse_ifc, get_door_data
-from rules import load_rules
-from checker import check_door_width
-from results import export_results
-from ifc_reader import get_room_data, find_nearby_rooms
+from konfiguration import load_config
+from ifc_daten.bauteildaten import load_ifc_models, analyse_ifc, get_door_data
+from regeldatenbank.standardregeln import load_rules
+from pruefmethoden.tueren import check_door_width
+from darstellung.excel_export import export_results
+from ifc_daten.bauteildaten import get_room_data, find_nearby_rooms
 
 
 def main():
