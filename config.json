@@ -3,6 +3,10 @@
         "01_ifc_modelle/YOND-AR_Ausbau.ifc",
         "01_ifc_modelle/YOND-AR_Fassade.ifc",
         "01_ifc_modelle/YOND-AR_Raeume.ifc"
+    ],    
+    "korridor_ifc_paths": [
+        "01_ifc_modelle/YOND-AR_Raeume.ifc",
+        "01_ifc_modelle/YOND-BI_Tragwerkl.ifc"
     ],
     "rules_path": "02_pruefregeln/pruefregeln.xlsx",
     "output_path": "03_ergebnisse/result.xlsx"
