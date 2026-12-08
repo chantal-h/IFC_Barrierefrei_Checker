@@ -16,6 +16,9 @@ from regeldatenbank.pruefung import (
     pruefe_eigene_regel
 )
 
+from pruefmethoden.korridore import (
+    pruefe_korridore
+)
 
 def run_checks(ifc_paths, selected_rules):
 
@@ -31,7 +34,8 @@ def run_checks(ifc_paths, selected_rules):
 
     unsupported = [
         i for i in ids
-        if i != "R001" and not i.startswith("E")
+        if i not in ("R001", "R002", "R003")
+        and not i.startswith("E")
     ]
 
     if unsupported:
@@ -163,13 +167,26 @@ def run_checks(ifc_paths, selected_rules):
 
         )
 
-    # ======================================
-    # R002 / R003 – KORRIDORPRÜFUNG
-    # ======================================
+    if "R002" in ids.values or "R003" in ids.values:
 
-    # Wird später gemeinsam mit Pascale
-    # angebunden.
+        korridor_regeln = selected_rules.loc[
 
+            ids.isin(["R002", "R003"])
+
+        ].copy()
+
+        korridor_results = pruefe_korridore(
+
+            models,
+
+            ifc_paths,
+
+            korridor_regeln
+        )
+
+        all_results.extend(
+            korridor_results
+        )
     # ======================================
     # GEMEINSAME ERGEBNISSE
     # ======================================

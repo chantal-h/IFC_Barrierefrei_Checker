@@ -72,16 +72,25 @@ def display_rules(has_models):
         "Vorprüfung der Türgesamtbreite"
     )
 
-    st.checkbox(
+    corridor = st.checkbox(
 
         "R002 / R003 – Korridorprüfung",
 
-        disabled=True
-
+        key="standard_korridor"
     )
 
     st.caption(
-        "Wird von Pascale entwickelt"
+        "Korridorbreite ≥ 1,20 m"
+    )
+
+    st.caption(
+        "Raumhöhe ≥ 2,10 m"
+    )
+
+    st.caption(
+        "Geometrische Vorprüfung. "
+        "Tragwerksmodell für Stützen "
+        "mit importieren."
     )
 
     st.divider()
@@ -142,11 +151,26 @@ def display_rules(has_models):
 
     standard_ids = ["R001"] if door else []
 
+    standard_ids = []
+
+    if door:
+
+        standard_ids.append("R001")
+
+    if corridor:
+
+        standard_ids.extend([
+            "R002",
+            "R003"
+        ])
+
     count = (
 
-        len(standard_ids)
-        + len(personal)
+        int(door)
 
+        + int(corridor)
+
+        + len(personal)
     )
 
     st.caption(
@@ -1139,7 +1163,38 @@ else:
 
     config = load_config()
 
-    paths = config["ifc_paths"]
+    alle_pfade = list(dict.fromkeys(
+
+        config["ifc_paths"]
+
+        + config.get(
+            "korridor_ifc_paths",
+            []
+        )
+    ))
+
+    paths = [
+
+        p for p in alle_pfade
+
+        if Path(p).is_file()
+    ]
+
+    fehlende_modelle = [
+
+        p for p in alle_pfade
+
+        if not Path(p).is_file()
+    ]
+
+    if fehlende_modelle:
+
+        st.warning(
+
+            "Folgende Testmodelle fehlen: "
+
+            + ", ".join(fehlende_modelle)
+        )
 
     st.success(
 

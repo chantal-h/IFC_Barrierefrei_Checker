@@ -226,3 +226,7 @@ hsluenv/
 
 # Automatisch generierte Prüfergebnisse
 03_ergebnisse/
+
+# IFC-Fachmodelle lokal behalten
+*.ifc
+*.IFC

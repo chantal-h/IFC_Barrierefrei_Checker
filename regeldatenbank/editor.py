@@ -143,6 +143,29 @@ def display_saved_rules():
             in OPERATOREN.values()
         )
 
+        active = st.checkbox(
+            f"{rid} – {regel['Prüfbezeichnung']}",
+            key=f"personal_rule_{rid}",
+            disabled=not supported
+        )
+
+        if active and supported:
+
+            selected.append(regel)
+
+        st.caption(
+            desc if supported
+            else desc + " · Noch nicht ausführbar"
+        )
+
+    st.caption(
+        f"{len(regeln)} persönliche "
+        "Regel(n) gespeichert."
+    )
+
+    return selected
+
+
 # ==========================================
 # 2. GEMEINSAMES REGELFORMULAR
 # ==========================================
