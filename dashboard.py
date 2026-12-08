@@ -1,10 +1,15 @@
-import streamlit as st
-import pandas as pd
-import tempfile
+
+"""Benutzeroberfläche des IFC Barrierefrei Checkers."""
+
 import hashlib
+import json
+import tempfile
 
 from pathlib import Path
 from io import BytesIO
+
+import pandas as pd
+import streamlit as st
 
 from config import load_config
 from rules import load_rules
@@ -15,14 +20,22 @@ from viewer_3d import (
     get_storey_names
 )
 
+from regeldatenbank.editor import (
+    display_saved_rules,
+    display_rule_editor
+)
+
 
 # ==========================================
 # EINSTELLUNGEN
 # ==========================================
 
 st.set_page_config(
+
     page_title="IFC Barrierefrei Checker",
+
     layout="wide"
+
 )
 
 st.title("IFC Barrierefrei Checker")
@@ -33,99 +46,126 @@ st.caption(
 
 
 # ==========================================
-# 2. PRÜFREGELN
+# 02 | PRÜFREGELN
 # ==========================================
 
 def display_rules(has_models):
 
     st.header("02 | Prüfregeln")
 
+    # --------------------------------------
+    # Vordefinierte Regeln
+    # Über die gesamte Bildschirmbreite
+    # --------------------------------------
+
     st.subheader("Vordefinierte Prüfregeln")
 
-    col1, col2 = st.columns(2)
+    door = st.checkbox(
 
-    with col1:
+        "R001 – Türprüfung",
 
-        door_check = st.checkbox(
-            "R001 – Türprüfung",
-            value=False
-        )
+        key="standard_R001"
 
-        st.caption(
-            "Vorprüfung der Türbreite"
-        )
-
-    with col2:
-
-        st.checkbox(
-            "R002 / R003 – Korridorprüfung",
-            value=False,
-            disabled=True
-        )
-
-        st.caption(
-            "Wird aktuell entwickelt"
-        )
-
-    st.divider()
-
-    # Persönliche Regeldatenbank
-
-    st.subheader("Meine Regeldatenbank")
-
-    st.info(
-        "Hier können zukünftig eigene Prüfregeln "
-        "gespeichert, bearbeitet und "
-        "wiederverwendet werden."
     )
-
-    # Neue Prüfregeln erstellen
-
-    st.subheader("Neue Prüfregeln hinzufügen")
-
-    tab1, tab2 = st.tabs([
-        "Direkt erstellen",
-        "Excel-Import"
-    ])
-
-    with tab1:
-
-        st.caption(
-            "Hier entsteht das Formular zur "
-            "individuellen Regelerstellung."
-        )
-
-    with tab2:
-
-        st.caption(
-            "Hier kann zukünftig eine Excel-Vorlage "
-            "heruntergeladen, ausgefüllt und "
-            "wieder hochgeladen werden."
-        )
-
-    st.divider()
-
-    # Ausgewählte Prüfregeln zusammenstellen
-
-    selected_ids = []
-
-    if door_check:
-
-        selected_ids.append("R001")
 
     st.caption(
-        f"{len(selected_ids)} Prüfregel(n) ausgewählt"
+        "Vorprüfung der Türgesamtbreite"
     )
 
-    # Schaltfläche zum Starten der Prüfung
+    st.checkbox(
 
-    start_check = st.button(
+        "R002 / R003 – Korridorprüfung",
+
+        disabled=True
+
+    )
+
+    st.caption(
+        "Wird von Pascale entwickelt"
+    )
+
+    st.divider()
+
+    # --------------------------------------
+    # Persönliche Regeln
+    # Zweispaltige Darstellung
+    # --------------------------------------
+
+    left, right = st.columns(
+
+        [1, 1],
+
+        gap="large"
+
+    )
+
+    # Linke Spalte:
+    # Gespeicherte persönliche Regeln
+
+    with left:
+
+        personal = display_saved_rules()
+
+    # Rechte Spalte:
+    # Neue Regeln erstellen
+
+    with right:
+
+        st.subheader(
+            "Neue Prüfregeln hinzufügen"
+        )
+
+        direct, excel = st.tabs([
+
+            "Direkt erstellen",
+
+            "Excel-Import"
+
+        ])
+
+        with direct:
+
+            display_rule_editor()
+
+        with excel:
+
+            st.caption(
+                "Excel-Regelvorlage und Import "
+                "werden noch integriert."
+            )
+
+    st.divider()
+
+    # --------------------------------------
+    # Gemeinsame Auswahl aller Regeln
+    # --------------------------------------
+
+    standard_ids = ["R001"] if door else []
+
+    count = (
+
+        len(standard_ids)
+        + len(personal)
+
+    )
+
+    st.caption(
+        f"{count} ausführbare Prüfregel(n) ausgewählt"
+    )
+
+    # Prüfung starten
+
+    start = st.button(
+
         "Prüfung starten",
+
         type="primary",
+
         disabled=(
             not has_models
-            or not selected_ids
+            or count == 0
         )
+
     )
 
     if not has_models:
@@ -134,39 +174,57 @@ def display_rules(has_models):
             "Bitte zuerst IFC-Dateien importieren."
         )
 
-    elif not selected_ids:
+    elif count == 0:
 
         st.caption(
             "Bitte mindestens eine Prüfregel auswählen."
         )
 
-    return selected_ids, start_check
+    return standard_ids, personal, start
 
 
 # ==========================================
-# 3. PRÜFERGEBNISSE
+# 03 | PRÜFERGEBNISSE
 # ==========================================
 
-def display_results(results, check_completed=False):
+def display_results(
+
+    results,
+    completed=False,
+    empty_rules=()
+
+):
 
     st.header("03 | Prüfergebnisse")
 
+    if completed and empty_rules:
+
+        st.warning(
+
+            "Keine Ergebniszeilen für: "
+
+            + ", ".join(empty_rules)
+
+            + ". Keine passenden Bauteile gefunden "
+              "oder Regel nicht aktiv; "
+              "keine bestandene Prüfung ableiten."
+
+        )
+
     if results.empty:
 
-        if check_completed:
+        st.info(
 
-            st.info(
-                "Die Prüfung wurde durchgeführt, "
-                "es wurden jedoch keine "
-                "passenden Bauteile gefunden."
-            )
+            "Keine Ergebniszeilen vorhanden."
 
-        else:
+            if completed
 
-            st.info(
-                "Es wurde noch keine aktuelle "
-                "Prüfung durchgeführt."
-            )
+            else
+
+            "Es wurde noch keine aktuelle "
+            "Prüfung durchgeführt."
+
+        )
 
         return
 
@@ -174,74 +232,126 @@ def display_results(results, check_completed=False):
 
     total = len(results)
 
-    passed = (
-        results["Vorprüfung"]
-        == "Vorprüfung bestanden"
-    ).sum()
+    passed = int(
 
-    failed = (
-        results["Vorprüfung"]
-        == "Vorprüfung nicht bestanden"
-    ).sum()
+        (
+            results["Vorprüfung"]
+            == "Vorprüfung bestanden"
+        ).sum()
 
-    unknown = total - passed - failed
+    )
+
+    failed = int(
+
+        (
+            results["Vorprüfung"]
+            == "Vorprüfung nicht bestanden"
+        ).sum()
+
+    )
 
     # Kennzahlen darstellen
 
-    col1, col2, col3, col4 = st.columns(4)
+    for col, label, value in zip(
 
-    col1.metric(
-        "Untersuchte Prüfungen",
-        total
-    )
+        st.columns(4),
 
-    col2.metric(
-        "Vorprüfung bestanden",
-        int(passed)
-    )
+        [
 
-    col3.metric(
-        "Vorprüfung nicht bestanden",
-        int(failed)
-    )
+            "Untersuchte Prüfungen",
 
-    col4.metric(
-        "Vorprüfung nicht prüfbar",
-        int(unknown)
+            "Vorprüfung bestanden",
+
+            "Vorprüfung nicht bestanden",
+
+            "Vorprüfung nicht prüfbar"
+
+        ],
+
+        [
+
+            total,
+
+            passed,
+
+            failed,
+
+            total - passed - failed
+
+        ]
+
+    ):
+
+        col.metric(
+            label,
+            value
+        )
+
+    # Anzahl unterschiedlicher Bauteile
+
+    st.caption(
+
+        f"{len(results[['Modell', 'GlobalId']].drop_duplicates())} "
+
+        "unterschiedliche Bauteile; "
+
+        "eine Zeile je Bauteil und Regel."
+
     )
 
     # Ergebnistabelle
 
     st.dataframe(
+
         results,
+
         hide_index=True
+
     )
 
-    # Hinweis zur Normprüfung
+    # Normprüfung getrennt ausweisen
 
-    if "Normprüfung" in results.columns:
+    if "Normprüfung" in results:
 
-        norm_unknown = (
-            results["Normprüfung"] == "Nicht prüfbar"
-        ).sum()
+        unknown = int(
+
+            (
+                results["Normprüfung"]
+                == "Nicht prüfbar"
+            ).sum()
+
+        )
 
         st.caption(
+
             f"Abschliessende Normprüfung nicht möglich: "
-            f"{norm_unknown} von {total} Prüfungen."
+
+            f"{unknown} von {total} Prüfungen."
+
         )
 
     st.info(
-        "Die aktuelle Türprüfung basiert auf der "
-        "Gesamtbreite. Die nutzbare Durchgangsbreite "
-        "ist noch nicht bestätigt."
+
+        "Die Attributprüfungen verwenden "
+        "Gesamtabmessungen. "
+
+        "Nutzbare Abmessungen und Normkonformität "
+        "sind damit nicht bestätigt."
+
     )
 
 
 # ==========================================
-# 4. 3D-GEBÄUDEMODELL
+# 04 | 3D-GEBÄUDEMODELL
 # ==========================================
 
-def display_model(ifc_paths, results):
+def display_model(
+
+    ifc_paths,
+    results,
+    model_key
+
+):
 
     st.header("04 | 3D-Gebäudemodell")
 
@@ -253,122 +363,155 @@ def display_model(ifc_paths, results):
 
         return
 
+    # Geschosse aus IFC-Modellen auslesen
+
+    storeys = get_storey_names(
+        ifc_paths
+    )
+
+    left, right = st.columns(
+        [1, 4]
+    )
+
+    # --------------------------------------
     # Linker Einstellungsbereich
-    # und rechter 3D-Viewer
+    # --------------------------------------
 
-    settings_col, viewer_col = st.columns([1, 4])
-
-    with settings_col:
+    with left:
 
         st.subheader("Geschosse")
 
-        # Geschosse aus IFC-Dateien auslesen
-
-        storeys = get_storey_names(ifc_paths)
-
         all_floors = st.checkbox(
+
             "Alle Geschosse anzeigen",
-            value=True
+
+            value=True,
+
+            key=f"all_{model_key}"
+
         )
 
-        if all_floors:
+        floor = (
 
-            selected_floor = None
+            None
 
-        else:
+            if all_floors
 
-            selected_floor = st.multiselect(
+            else st.multiselect(
+
                 "Geschosse auswählen",
-                options=storeys
+
+                storeys,
+
+                key=f"floors_{model_key}"
+
             )
 
-        st.divider()
+        )
 
-        # Gebäudedarstellung
+        st.divider()
 
         st.subheader("Darstellung")
 
         show_building = st.checkbox(
+
             "Gebäude anzeigen",
-            value=True
+
+            value=True,
+
+            key=f"building_{model_key}"
+
         )
 
         st.divider()
 
-        # Farblegende
-
         st.subheader("Legende")
 
         st.markdown(
-            "🟢 Vorprüfung bestanden"
-        )
 
-        st.markdown(
-            "🔴 Vorprüfung nicht bestanden"
-        )
+            "🟢 Vorprüfung bestanden\n\n"
 
-        st.markdown(
-            "🟠 Nicht prüfbar"
-        )
+            "🔴 Vorprüfung nicht bestanden\n\n"
 
-        st.markdown(
+            "🟠 Nicht prüfbar\n\n"
+
             "⚪ Nicht geprüft"
+
         )
 
-    with viewer_col:
+        st.caption(
 
-        if selected_floor == []:
+            "Bei mehreren Regeln gilt: "
+            "Rot vor Orange vor Grün. "
+
+            "Alle Einzelresultate sind beim Bauteil "
+            "und in der Tabelle sichtbar."
+
+        )
+
+    # --------------------------------------
+    # Rechter 3D-Viewer
+    # --------------------------------------
+
+    with right:
+
+        if floor == []:
 
             st.info(
-                "Bitte mindestens ein Geschoss auswählen."
+
+                "Bitte mindestens ein "
+                "Geschoss auswählen."
+
             )
 
             return
 
-        if results.empty:
+        st.caption(
 
-            st.caption(
-                "Gebäudemodell ohne Prüfergebnisse"
-            )
+            "Gebäudemodell ohne Prüfergebnisse"
 
-        else:
+            if results.empty
 
-            st.caption(
-                "Gebäudemodell mit aktuellen Prüfergebnissen"
-            )
+            else
 
-        # Interaktiven 3D-Viewer erstellen
+            "Gebäudemodell mit aktuellen Prüfergebnissen"
+
+        )
 
         with st.spinner(
             "3D-Gebäudemodell wird geladen..."
         ):
 
-            fig, geometry_errors = create_3d_view(
+            fig, errors = create_3d_view(
+
                 ifc_paths,
+
                 results,
+
                 show_building=show_building,
-                selected_floor=selected_floor
+
+                selected_floor=floor
+
             )
 
         st.plotly_chart(fig)
 
-        # Geometriefehler anzeigen
-
-        if geometry_errors:
+        if errors:
 
             st.warning(
-                f"{len(geometry_errors)} "
-                "Bauteilgeometrien konnten "
+
+                f"{len(errors)} Geometrien konnten "
                 "nicht dargestellt werden."
+
             )
 
             with st.expander("Details anzeigen"):
 
-                st.write(geometry_errors)
+                st.write(errors)
 
 
 # ==========================================
-# 5. EXPORT
+# 05 | EXPORT
 # ==========================================
 
 def display_export(results):
@@ -378,31 +521,31 @@ def display_export(results):
     if results.empty:
 
         st.info(
+
             "Sobald Prüfergebnisse vorhanden sind, "
             "können diese exportiert werden."
+
         )
 
         return
 
-    # Excel-Datei im Arbeitsspeicher erstellen
-
-    excel_buffer = BytesIO()
+    buffer = BytesIO()
 
     results.to_excel(
-        excel_buffer,
-        index=False,
-        sheet_name="Pruefergebnisse"
-    )
 
-    # Download bereitstellen
+        buffer,
+
+        index=False,
+
+        sheet_name="Pruefergebnisse"
+
+    )
 
     st.download_button(
 
-        label=(
-            "Prüfergebnisse als Excel herunterladen"
-        ),
+        "Prüfergebnisse als Excel herunterladen",
 
-        data=excel_buffer.getvalue(),
+        buffer.getvalue(),
 
         file_name="Pruefergebnisse.xlsx",
 
@@ -410,6 +553,7 @@ def display_export(results):
             "application/vnd.openxmlformats-"
             "officedocument.spreadsheetml.sheet"
         )
+
     )
 
 
@@ -418,33 +562,48 @@ def display_export(results):
 # ==========================================
 
 def display_dashboard(
+
     ifc_paths,
+
     model_names=None,
+
     test_mode=False
+
 ):
 
     st.divider()
 
-    # Prüfregeln auswählen
+    # Standardregeln und persönliche Regeln
 
-    selected_ids, start_check = display_rules(
+    standard_ids, personal, start = display_rules(
+
         bool(ifc_paths)
+
     )
 
     results = pd.DataFrame()
 
-    check_completed = False
+    completed = False
 
-    # Ursprüngliche IFC-Dateinamen ermitteln
+    empty_rules = []
 
-    if model_names is None:
+    model_key = "none"
 
-        model_names = [
+    model_names = (
 
-            Path(path).name
+        list(model_names)
 
-            for path in ifc_paths
+        if model_names is not None
+
+        else [
+
+            Path(p).name
+
+            for p in ifc_paths
+
         ]
+
+    )
 
     # Doppelte Dateinamen unterscheiden
 
@@ -452,56 +611,104 @@ def display_dashboard(
 
         model_names = [
 
-            f"{index + 1}_{name}"
+            f"{i + 1}_{name}"
 
-            for index, name in enumerate(model_names)
+            for i, name in enumerate(model_names)
+
         ]
-
-    # ======================================
-    # PRÜFUNG DURCHFÜHREN
-    # ======================================
 
     try:
 
-        if ifc_paths and selected_ids:
+        # Dateiinhalte statt temporärer
+        # Dateipfade identifizieren
+
+        model_sig = (
+
+            test_mode,
+
+            tuple(
+
+                (
+
+                    name,
+
+                    hashlib.sha256(
+
+                        Path(path).read_bytes()
+
+                    ).hexdigest()
+
+                )
+
+                for path, name in zip(
+
+                    ifc_paths,
+
+                    model_names
+
+                )
+
+            )
+
+        )
+
+        model_key = hashlib.sha256(
+
+            repr(model_sig).encode()
+
+        ).hexdigest()[:20]
+
+        # Prüfung nur mit Modell
+        # und mindestens einer aktiven Regel
+
+        if ifc_paths and (standard_ids or personal):
 
             config = load_config()
 
-            # Aktuellen Modellstand erkennen
-
-            signature = (
-
-                test_mode,
-
-                tuple(
-
-                    (
-                        name,
-
-                        hashlib.sha256(
-                            Path(path).read_bytes()
-                        ).hexdigest()
-                    )
-
-                    for path, name in zip(
-                        ifc_paths,
-                        model_names
-                    )
-                ),
+            rules_hash = (
 
                 hashlib.sha256(
+
                     Path(
                         config["rules_path"]
                     ).read_bytes()
-                ).hexdigest(),
 
-                tuple(sorted(selected_ids))
+                ).hexdigest()
+
+                if standard_ids
+
+                else ""
+
             )
 
-            # Alte Ergebnisse bei Änderungen löschen
+            # Modell- und Regelauswahl speichern
+
+            signature = (
+
+                model_sig,
+
+                rules_hash,
+
+                tuple(standard_ids),
+
+                json.dumps(
+
+                    personal,
+
+                    sort_keys=True,
+
+                    ensure_ascii=False
+
+                )
+
+            )
+
+            # Alte Ergebnisse zurücksetzen
 
             if st.session_state.get(
+
                 "check_signature"
+
             ) != signature:
 
                 st.session_state["check_results"] = None
@@ -510,9 +717,11 @@ def display_dashboard(
                     signature
                 )
 
+            # ----------------------------------
             # Neue Prüfung starten
+            # ----------------------------------
 
-            if start_check:
+            if start:
 
                 st.session_state["check_results"] = None
 
@@ -520,58 +729,94 @@ def display_dashboard(
                     "IFC-Modelle werden geprüft..."
                 ):
 
-                    # Regeldatenbank einlesen
+                    frames = []
 
-                    rules = load_rules(
-                        config["rules_path"]
-                    )
+                    # Vordefinierte Regeln einlesen
 
-                    # Nur ausgewählte Regeln übernehmen
+                    if standard_ids:
 
-                    selected_rules = rules[
+                        rules = load_rules(
 
-                        rules["ID"].isin(
-                            selected_ids
+                            config["rules_path"]
+
                         )
 
-                    ].copy()
+                        selected = rules[
 
-                    found_ids = set(
-                        selected_rules["ID"]
-                    )
+                            rules["ID"].isin(
+                                standard_ids
+                            )
 
-                    missing_ids = (
-                        set(selected_ids) - found_ids
-                    )
+                        ].copy()
 
-                    if missing_ids:
+                        missing = (
 
-                        raise ValueError(
-                            f"Prüfregeln fehlen: {missing_ids}"
+                            set(standard_ids)
+
+                            - set(selected["ID"])
+
                         )
+
+                        if missing:
+
+                            raise ValueError(
+
+                                f"Prüfregeln fehlen: "
+                                f"{missing}"
+
+                            )
+
+                        frames.append(selected)
+
+                    # Persönliche Regeln übernehmen
+
+                    if personal:
+
+                        frames.append(
+
+                            pd.DataFrame(personal)
+
+                        )
+
+                    # Alle ausgewählten Regeln
+                    # zusammenführen
+
+                    selected_rules = pd.concat(
+
+                        frames,
+
+                        ignore_index=True,
+
+                        sort=False
+
+                    )
 
                     # Prüfsteuerung aufrufen
 
                     new_results = run_checks(
+
                         ifc_paths,
+
                         selected_rules
+
                     )
 
-                    # Temporäre Dateipfade durch
-                    # ursprüngliche Dateinamen ersetzen
+                    # Modellnamen zuordnen
 
                     if not new_results.empty:
 
                         path_to_name = {
 
-                            str(
-                                Path(path).resolve()
-                            ): name
+                            str(Path(p).resolve()): name
 
-                            for path, name in zip(
+                            for p, name in zip(
+
                                 ifc_paths,
+
                                 model_names
+
                             )
+
                         }
 
                         new_results["Modell"] = (
@@ -579,47 +824,87 @@ def display_dashboard(
                             new_results["Modell"]
 
                             .map(
-                                lambda path:
+
+                                lambda p:
+
                                 path_to_name.get(
-                                    str(
-                                        Path(path).resolve()
-                                    )
+
+                                    str(Path(p).resolve())
+
                                 )
+
                             )
+
                         )
 
                         if new_results["Modell"].isna().any():
 
                             raise ValueError(
-                                "Modellzuordnung fehlgeschlagen."
-                            )
 
-                    # Ergebnisse in der Sitzung speichern
+                                "Modellzuordnung "
+                                "fehlgeschlagen."
+
+                            )
 
                     st.session_state["check_results"] = (
                         new_results
                     )
 
-            # Gespeicherte aktuelle Ergebnisse übernehmen
+            # Aktuelle Prüfergebnisse übernehmen
 
-            saved_results = st.session_state.get(
+            saved = st.session_state.get(
                 "check_results"
             )
 
-            if saved_results is not None:
+            if saved is not None:
 
-                results = saved_results.copy()
+                results = saved.copy()
 
-                check_completed = True
+                completed = True
+
+                selected_ids = (
+
+                    standard_ids
+
+                    + [
+
+                        r["ID"]
+
+                        for r in personal
+
+                    ]
+
+                )
+
+                found = (
+
+                    set(results["Regel"])
+
+                    if "Regel" in results
+
+                    else set()
+
+                )
+
+                empty_rules = [
+
+                    rid
+
+                    for rid in selected_ids
+
+                    if rid not in found
+
+                ]
 
                 st.success(
-                    f"Prüfung abgeschlossen: "
+
+                    f"Prüflauf abgeschlossen: "
+
                     f"{len(results)} Ergebnisse."
+
                 )
 
         else:
-
-            # Keine Regeln oder Modelle ausgewählt
 
             st.session_state["check_results"] = None
 
@@ -631,86 +916,113 @@ def display_dashboard(
 
         results = pd.DataFrame()
 
-        check_completed = False
+        completed = False
 
         st.error(
+
             f"Fehler bei der Prüfberechnung: {error}"
+
         )
 
     st.divider()
 
-    # ======================================
-    # PRÜFERGEBNISSE DARSTELLEN
-    # ======================================
+    # --------------------------------------
+    # Prüfergebnisse anzeigen
+    # --------------------------------------
 
     display_results(
+
         results,
-        check_completed
+
+        completed,
+
+        empty_rules
+
     )
 
     st.divider()
 
-    # ======================================
-    # MODELLZUORDNUNG FÜR DEN 3D-VIEWER
-    # ======================================
+    # --------------------------------------
+    # Modellzuordnung für 3D-Viewer
+    # --------------------------------------
 
     viewer_results = results.copy()
 
     if not viewer_results.empty:
 
-        name_to_path = dict(
-
-            zip(
-                model_names,
-                ifc_paths
-            )
-        )
-
         viewer_results["Modell"] = (
 
             viewer_results["Modell"]
 
-            .map(name_to_path)
+            .map(
+
+                dict(
+
+                    zip(
+
+                        model_names,
+
+                        ifc_paths
+
+                    )
+
+                )
+
+            )
+
         )
 
-    # ======================================
-    # 3D-GEBÄUDEMODELL DARSTELLEN
-    # ======================================
+    # --------------------------------------
+    # Gebäudemodell anzeigen
+    # --------------------------------------
 
     try:
 
         display_model(
+
             ifc_paths,
-            viewer_results
+
+            viewer_results,
+
+            model_key
+
         )
 
     except Exception as error:
 
         st.error(
+
             f"Fehler bei der Modelldarstellung: {error}"
+
         )
 
     st.divider()
 
-    # ======================================
-    # ERGEBNISSE EXPORTIEREN
-    # ======================================
+    # --------------------------------------
+    # Ergebnisse exportieren
+    # --------------------------------------
 
     display_export(results)
 
 
 # ==========================================
-# 1. IFC-IMPORT
+# 01 | IFC-IMPORT
 # ==========================================
 
 st.header("01 | IFC-Import")
 
 mode = st.radio(
+
     "Datengrundlage auswählen",
+
     [
+
         "Eigene IFC-Dateien hochladen",
+
         "Bisheriges Testmodell verwenden"
+
     ]
+
 )
 
 
@@ -720,19 +1032,22 @@ mode = st.radio(
 
 if mode == "Eigene IFC-Dateien hochladen":
 
-    uploaded_files = st.file_uploader(
+    uploaded = st.file_uploader(
 
         "IFC-Dateien auswählen",
 
         type=["ifc"],
 
         accept_multiple_files=True
+
     )
 
-    if not uploaded_files:
+    if not uploaded:
 
         st.info(
+
             "Bitte mindestens eine IFC-Datei hochladen."
+
         )
 
         display_dashboard([])
@@ -740,87 +1055,97 @@ if mode == "Eigene IFC-Dateien hochladen":
     else:
 
         st.success(
-            f"{len(uploaded_files)} "
-            "IFC-Datei(en) hochgeladen."
+
+            f"{len(uploaded)} IFC-Datei(en) hochgeladen."
+
         )
-
-        # Hochgeladene Dateien auflisten
-
-        file_data = []
-
-        for uploaded_file in uploaded_files:
-
-            file_data.append({
-
-                "Dateiname": uploaded_file.name,
-
-                "Dateigrösse (MB)": round(
-                    uploaded_file.size / 1024**2,
-                    2
-                )
-
-            })
 
         st.dataframe(
-            pd.DataFrame(file_data),
+
+            pd.DataFrame([
+
+                {
+
+                    "Dateiname": f.name,
+
+                    "Dateigrösse (MB)": round(
+
+                        f.size / 1024**2,
+
+                        2
+
+                    )
+
+                }
+
+                for f in uploaded
+
+            ]),
+
             hide_index=True
+
         )
 
-        # Temporären Dateiordner erstellen
+        # Temporäre IFC-Dateien erstellen
 
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory() as tmp:
 
-            ifc_paths = []
+            paths = []
 
-            for index, uploaded_file in enumerate(
-                uploaded_files,
+            for i, f in enumerate(
+
+                uploaded,
+
                 start=1
+
             ):
 
-                file_path = (
+                path = (
 
-                    Path(temp_dir)
+                    Path(tmp)
 
-                    / f"modell_{index}.ifc"
+                    / f"modell_{i}.ifc"
+
                 )
 
-                file_path.write_bytes(
-                    uploaded_file.getvalue()
+                path.write_bytes(
+
+                    f.getvalue()
+
                 )
 
-                ifc_paths.append(
-                    str(file_path)
-                )
-
-            # Gemeinsamen Dashboard-Ablauf starten
+                paths.append(str(path))
 
             display_dashboard(
 
-                ifc_paths,
+                paths,
 
                 model_names=[
-                    file.name for file in uploaded_files
-                ],
 
-                test_mode=False
+                    f.name
+
+                    for f in uploaded
+
+                ]
+
             )
 
 
 # ==========================================
-# MÖGLICHKEIT B – BISHERIGES TESTMODELL
+# MÖGLICHKEIT B – TESTMODELL
 # ==========================================
 
 else:
 
     config = load_config()
 
-    ifc_paths = config["ifc_paths"]
+    paths = config["ifc_paths"]
 
     st.success(
-        "Das bisherige Testmodell wird verwendet."
-    )
 
-    # Vorhandene IFC-Dateien auflisten
+        "Das bisherige Testmodell wird verwendet."
+
+    )
 
     st.dataframe(
 
@@ -828,21 +1153,22 @@ else:
 
             "IFC-Dateien": [
 
-                Path(path).name
+                Path(p).name
 
-                for path in ifc_paths
+                for p in paths
+
             ]
 
         }),
 
         hide_index=True
-    )
 
-    # Gemeinsamen Dashboard-Ablauf starten
+    )
 
     display_dashboard(
 
-        ifc_paths,
+        paths,
 
         test_mode=True
+
     )

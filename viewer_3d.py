@@ -1,21 +1,41 @@
+
+"""IFC-Geometrien darstellen und mehrere Prüfergebnisse
+je Bauteil zusammenfassen."""
+
+import html
 import ifcopenshell
 import ifcopenshell.geom
-import plotly.graph_objects as go
 import numpy as np
+import plotly.graph_objects as go
 
 from ifcopenshell.util.shape import (
     get_vertices,
     get_faces
 )
 
-from ifcopenshell.util.element import (
-    get_container,
-    get_aggregate
+from regeldatenbank.pruefung import (
+    geschoss as get_element_storey
 )
 
 
 # ==========================================
-# 1. GESCHOSSBEZEICHNUNG ERMITTELN
+# FARBEN DER PRÜFERGEBNISSE
+# ==========================================
+
+COLORS = {
+
+    "Vorprüfung bestanden": "#2E9D57",
+
+    "Vorprüfung nicht bestanden": "#D93636",
+
+    "Nicht prüfbar": "#E8A020",
+
+    "Nicht geprüft": "#B0B0B0"
+}
+
+
+# ==========================================
+# GESCHOSSE AUSLESEN
 # ==========================================
 
 def storey_label(storey):
@@ -27,75 +47,199 @@ def storey_label(storey):
     ).strip()
 
 
-# ==========================================
-# 2. ALLE GESCHOSSE AUS IFC AUSLESEN
-# ==========================================
-
 def get_storey_names(ifc_paths):
 
     storeys = set()
 
-    for ifc_path in ifc_paths:
+    for path in ifc_paths:
 
-        model = ifcopenshell.open(ifc_path)
+        model = ifcopenshell.open(path)
 
-        for storey in model.by_type(
-            "IfcBuildingStorey"
-        ):
+        storeys.update(
 
-            storeys.add(
-                storey_label(storey)
+            storey_label(s)
+
+            for s in model.by_type(
+                "IfcBuildingStorey"
             )
+
+        )
 
     return sorted(storeys)
 
 
 # ==========================================
-# 3. GESCHOSS EINES BAUTEILS ERMITTELN
+# MEHRERE PRÜFERGEBNISSE ZUSAMMENFASSEN
 # ==========================================
 
-def get_element_storey(element):
+def combined_status(rows):
 
-    current = element
-    visited = set()
+    if not rows:
 
-    while current is not None:
+        return "Nicht geprüft"
 
-        if current.id() in visited:
-            break
+    statuses = [
+        r.get("Vorprüfung")
+        for r in rows
+    ]
 
-        visited.add(current.id())
+    # Rot hat höchste Priorität
 
-        if current.is_a("IfcBuildingStorey"):
+    if "Vorprüfung nicht bestanden" in statuses:
 
-            return storey_label(current)
+        return "Vorprüfung nicht bestanden"
 
-        storey = get_container(
-            current,
-            ifc_class="IfcBuildingStorey"
+    # Orange hat zweite Priorität
+
+    if any(
+        s != "Vorprüfung bestanden"
+        for s in statuses
+    ):
+
+        return "Nicht prüfbar"
+
+    # Grün, wenn alle Vorprüfungen bestanden
+
+    return "Vorprüfung bestanden"
+
+
+def escape(value):
+
+    return html.escape(str(value))
+
+
+# ==========================================
+# GEBÄUDEGEOMETRIE
+# ==========================================
+
+def add_building_geometry(
+
+    fig,
+    model,
+    settings,
+    geometry_errors,
+    selected_floor=None,
+    excluded_ids=None
+
+):
+
+    excluded_ids = excluded_ids or set()
+
+    all_vertices = []
+    all_faces = []
+
+    offset = 0
+
+    for element in model.by_type("IfcElement"):
+
+        # Separat dargestellte Bauteile
+        # nicht nochmals anzeigen
+
+        if (
+            element.is_a("IfcDoor")
+            or element.GlobalId in excluded_ids
+        ):
+
+            continue
+
+        if (
+            element.is_a("IfcFeatureElement")
+            or element.is_a("IfcVirtualElement")
+        ):
+
+            continue
+
+        if selected_floor is not None:
+
+            if (
+                get_element_storey(element)
+                not in selected_floor
+            ):
+
+                continue
+
+        if element.Representation is None:
+
+            continue
+
+        try:
+
+            shape = ifcopenshell.geom.create_shape(
+                settings,
+                element
+            )
+
+            vertices = get_vertices(
+                shape.geometry
+            ).copy()
+
+            faces = get_faces(
+                shape.geometry
+            ).copy()
+
+            if not len(vertices) or not len(faces):
+
+                continue
+
+            all_vertices.append(vertices)
+
+            all_faces.append(
+                faces + offset
+            )
+
+            offset += len(vertices)
+
+        except Exception as error:
+
+            geometry_errors.append(
+                f"{element.GlobalId}: {error}"
+            )
+
+    if all_vertices and all_faces:
+
+        v = np.vstack(all_vertices)
+
+        f = np.vstack(all_faces)
+
+        fig.add_trace(
+
+            go.Mesh3d(
+
+                x=v[:, 0],
+                y=v[:, 1],
+                z=v[:, 2],
+
+                i=f[:, 0],
+                j=f[:, 1],
+                k=f[:, 2],
+
+                color="#B0B0B0",
+
+                opacity=0.05,
+
+                name="Gebäude",
+
+                hoverinfo="skip",
+
+                showlegend=False
+
+            )
+
         )
 
-        if storey is not None:
-
-            return storey_label(storey)
-
-        current = get_aggregate(current)
-
-    return None
-
 
 # ==========================================
-# 4. INTERAKTIVEN 3D-VIEWER ERSTELLEN
+# INTERAKTIVEN 3D-VIEWER ERSTELLEN
 # ==========================================
 
 def create_3d_view(
+
     ifc_paths,
     results,
     show_building=True,
     selected_floor=None
-):
 
-    # Einzelne Geschosse in Liste umwandeln
+):
 
     if isinstance(selected_floor, str):
 
@@ -110,105 +254,170 @@ def create_3d_view(
         True
     )
 
-    # Farben der Prüfergebnisse
+    errors = []
 
-    colors = {
-        "Vorprüfung bestanden": "#2E9D57",
-        "Vorprüfung nicht bestanden": "#D93636",
-        "Nicht prüfbar": "#E8A020"
-    }
+    lookup = {}
 
-    result_lookup = {}
-    geometry_errors = []
-    door_count = 0
+    # Alle Prüfergebnisse pro Bauteil sammeln
 
-    # Prüfergebnisse den IFC-Bauteilen zuordnen
+    for row in results.to_dict("records"):
 
-    for _, result in results.iterrows():
+        key = str(
+            row["Modell"]
+        ).replace("\\", "/")
 
-        key = (
-            str(result["Modell"]).replace("\\", "/"),
-            result["GlobalId"]
+        lookup.setdefault(
+            key, {}
+        ).setdefault(
+            row["GlobalId"], []
+        ).append(row)
+
+    count = 0
+
+    # IFC-Modelle durchgehen
+
+    for path in ifc_paths:
+
+        model = ifcopenshell.open(path)
+
+        key = str(path).replace("\\", "/")
+
+        checked = lookup.get(
+            key,
+            {}
         )
 
-        result_lookup[key] = result
+        # Türen wie bisher darstellen
 
-    # Alle IFC-Modelle einzeln durchgehen
+        elements = {
 
-    for ifc_path in ifc_paths:
+            d.GlobalId: d
 
-        model = ifcopenshell.open(ifc_path)
+            for d in model.by_type("IfcDoor")
 
-        doors = model.by_type("IfcDoor")
+        }
 
-        print(f"Modell: {ifc_path}")
-        print(f"Gefundene Türen: {len(doors)}")
+        # Weitere geprüfte Bauteile ergänzen
 
-        # Gebäude im Hintergrund darstellen
+        for guid in checked:
+
+            if guid not in elements:
+
+                try:
+
+                    elements[guid] = model.by_guid(guid)
+
+                except (
+                    RuntimeError,
+                    ValueError
+                ) as error:
+
+                    errors.append(
+                        f"{guid}: geprüftes Bauteil "
+                        f"nicht gefunden ({error})"
+                    )
+
+        # Gebäudehintergrund darstellen
 
         if show_building:
 
             add_building_geometry(
+
                 fig,
                 model,
                 settings,
-                geometry_errors,
-                selected_floor
+                errors,
+                selected_floor,
+                set(elements)
+
             )
 
-        # Türen darstellen
+        # Geprüfte Bauteile darstellen
 
-        for door in doors:
-
-            # Geschossfilter anwenden
+        for guid, element in elements.items():
 
             if selected_floor is not None:
 
-                if get_element_storey(
-                    door
-                ) not in selected_floor:
+                if (
+                    get_element_storey(element)
+                    not in selected_floor
+                ):
 
                     continue
 
-            # Prüfergebnis zuordnen
+            rows = checked.get(guid, [])
 
-            key = (
-                str(ifc_path).replace("\\", "/"),
-                door.GlobalId
+            if not show_building and not rows:
+
+                if not element.is_a("IfcDoor"):
+
+                    continue
+
+            status = combined_status(rows)
+
+            color = COLORS[status]
+
+            # Informationen beim Darüberfahren
+            # mit der Maus
+
+            desc = (
+
+                f"{escape(element.Name)}<br>"
+
+                f"{escape(element.is_a())}<br>"
+
+                f"GlobalId: {escape(guid)}<br>"
+
+                f"Gesamtstatus der Vorprüfungen: "
+                f"{escape(status)}"
+
             )
 
-            result = result_lookup.get(key)
+            # Alle Einzelprüfungen anzeigen
 
-            # Standarddarstellung ohne Prüfung
+            for row in rows:
 
-            status = "Nicht geprüft"
-            color = "#B0B0B0"
-
-            description = (
-                f"{door.Name}<br>"
-                f"GlobalId: {door.GlobalId}<br>"
-                f"Status: Nicht geprüft"
-            )
-
-            # Darstellung mit Prüfergebnis
-
-            if result is not None:
-
-                status = result["Vorprüfung"]
-
-                color = colors.get(
-                    status,
-                    "#E8A020"
+                ist = row.get(
+                    "Istwert",
+                    row.get("Gesamtbreite")
                 )
 
-                description = (
-                    f"{door.Name}<br>"
-                    f"Geschoss: {result['Geschoss']}<br>"
-                    f"Sollwert: {result['Sollwert']} m<br>"
-                    f"Gesamtbreite: "
-                    f"{result['Gesamtbreite']} m<br>"
-                    f"Status: {status}<br>"
-                    f"GlobalId: {door.GlobalId}"
+                if (
+                    ist is None
+                    or (
+                        isinstance(ist, float)
+                        and not np.isfinite(ist)
+                    )
+                ):
+
+                    ist = "Nicht verfügbar"
+
+                elif isinstance(ist, (float, int)):
+
+                    ist = f"{ist:.6g}"
+
+                desc += (
+
+                    f"<br><br>"
+
+                    f"{escape(row.get('Regel', ''))} – "
+
+                    f"{escape(row.get('Prüfbezeichnung', ''))}"
+
+                    f"<br>Soll: "
+
+                    f"{escape(row.get('Operator', '>='))} "
+
+                    f"{escape(row.get('Sollwert'))} "
+
+                    f"{escape(row.get('Einheit', ''))}"
+
+                    f"<br>Ist: {escape(ist)} "
+
+                    f"{escape(row.get('Einheit', ''))}"
+
+                    f"<br>{escape(row.get('Vorprüfung'))}"
+
                 )
 
             # Tatsächliche IFC-Geometrie auslesen
@@ -217,267 +426,162 @@ def create_3d_view(
 
                 shape = ifcopenshell.geom.create_shape(
                     settings,
-                    door
+                    element
                 )
 
-                vertices = get_vertices(
+                v = get_vertices(
                     shape.geometry
                 ).copy()
 
-                faces = get_faces(
+                f = get_faces(
                     shape.geometry
                 ).copy()
 
-                if len(vertices) == 0 or len(faces) == 0:
+                if not len(v) or not len(f):
 
                     raise ValueError(
                         "Keine Geometrie vorhanden"
                     )
 
-                # Tür als 3D-Flächenmodell darstellen
-
                 fig.add_trace(
-                    go.Mesh3d(
-                        x=vertices[:, 0],
-                        y=vertices[:, 1],
-                        z=vertices[:, 2],
 
-                        i=faces[:, 0],
-                        j=faces[:, 1],
-                        k=faces[:, 2],
+                    go.Mesh3d(
+
+                        x=v[:, 0],
+                        y=v[:, 1],
+                        z=v[:, 2],
+
+                        i=f[:, 0],
+                        j=f[:, 1],
+                        k=f[:, 2],
 
                         color=color,
+
                         opacity=1,
+
                         name=status,
-                        text=description,
+
+                        text=desc,
+
                         hoverinfo="text",
+
                         showlegend=False
+
                     )
+
                 )
 
-                door_count += 1
+                count += 1
 
-                # Geprüfte Türen zusätzlich markieren
+                # Zusätzliche Markierungspunkte
 
-                if status in colors:
+                if rows:
 
-                    x = float(
-                        (
-                            vertices[:, 0].min()
-                            + vertices[:, 0].max()
-                        ) / 2
-                    )
+                    center = (
 
-                    y = float(
-                        (
-                            vertices[:, 1].min()
-                            + vertices[:, 1].max()
-                        ) / 2
-                    )
+                        v.min(axis=0)
+                        + v.max(axis=0)
 
-                    z = float(
-                        vertices[:, 2].max()
-                    ) + 0.35
-
-                    marker_size = 5
-
-                    # Problemstellen grösser darstellen
-
-                    if status == "Vorprüfung nicht bestanden":
-
-                        marker_size = 10
+                    ) / 2
 
                     fig.add_trace(
+
                         go.Scatter3d(
-                            x=[x],
-                            y=[y],
-                            z=[z],
+
+                            x=[float(center[0])],
+
+                            y=[float(center[1])],
+
+                            z=[
+                                float(v[:, 2].max())
+                                + 0.35
+                            ],
 
                             mode="markers",
 
                             marker=dict(
-                                size=marker_size,
+
+                                size=(
+                                    10
+                                    if status ==
+                                    "Vorprüfung nicht bestanden"
+                                    else 5
+                                ),
+
                                 color=color,
+
                                 opacity=1
+
                             ),
 
                             name=status,
-                            text=[description],
+
+                            text=[desc],
+
                             hoverinfo="text",
+
                             showlegend=False
+
                         )
+
                     )
 
             except Exception as error:
 
-                geometry_errors.append(
-                    f"{door.GlobalId}: {error}"
+                errors.append(
+                    f"{guid}: {error}"
                 )
 
-    # Gebäude und geprüfte Bauteile trennen
-
-    building_traces = [
-        trace for trace in fig.data
-        if trace.name == "Gebäude"
-    ]
-
-    other_traces = [
-        trace for trace in fig.data
-        if trace.name != "Gebäude"
-    ]
-
-    # Gebäude zuerst, geprüfte Bauteile danach
+    # Gebäude zuerst, geprüfte Elemente danach
 
     fig.data = tuple(
-        building_traces + other_traces
+
+        [
+            t for t in fig.data
+            if t.name == "Gebäude"
+        ]
+
+        +
+
+        [
+            t for t in fig.data
+            if t.name != "Gebäude"
+        ]
+
     )
 
-    print(
-        "Dargestellte Türen:",
-        door_count
-    )
-
-    # Einstellungen der 3D-Ansicht
+    # Einstellungen der Modellansicht
 
     fig.update_layout(
 
         height=750,
 
         scene=dict(
+
             aspectmode="data",
+
             xaxis_title="X (m)",
+
             yaxis_title="Y (m)",
+
             zaxis_title="Z (m)"
+
         ),
 
         margin=dict(
+
             l=0,
             r=0,
             t=0,
             b=0
+
         )
+
     )
 
-    return fig, geometry_errors
+    print(
+        "Separat dargestellte Bauteile:",
+        count
+    )
 
-
-# ==========================================
-# 5. GEBÄUDEGEOMETRIE DARSTELLEN
-# ==========================================
-
-def add_building_geometry(
-    fig,
-    model,
-    settings,
-    geometry_errors,
-    selected_floor=None
-):
-
-    all_vertices = []
-    all_faces = []
-
-    offset = 0
-
-    # Alle physischen IFC-Bauteile durchgehen
-
-    for element in model.by_type("IfcElement"):
-
-        # Geschossfilter anwenden
-
-        if selected_floor is not None:
-
-            if get_element_storey(
-                element
-            ) not in selected_floor:
-
-                continue
-
-        # Türen werden separat dargestellt
-
-        if element.is_a("IfcDoor"):
-            continue
-
-        # Öffnungen ausschliessen
-
-        if element.is_a("IfcFeatureElement"):
-            continue
-
-        # Virtuelle Elemente ausschliessen
-
-        if element.is_a("IfcVirtualElement"):
-            continue
-
-        # Elemente ohne Geometrie überspringen
-
-        if element.Representation is None:
-            continue
-
-        # Geometrie auslesen
-
-        try:
-
-            shape = ifcopenshell.geom.create_shape(
-                settings,
-                element
-            )
-
-            vertices = get_vertices(
-                shape.geometry
-            )
-
-            faces = get_faces(
-                shape.geometry
-            )
-
-            if len(vertices) == 0 or len(faces) == 0:
-
-                continue
-
-            all_vertices.append(
-                vertices.copy()
-            )
-
-            all_faces.append(
-                faces.copy() + offset
-            )
-
-            offset += len(vertices)
-
-        except Exception as error:
-
-            geometry_errors.append(
-                f"{element.GlobalId}: {error}"
-            )
-
-    # Einzelne Geometrien zusammenführen
-
-    if all_vertices and all_faces:
-
-        vertices = np.vstack(all_vertices)
-
-        faces = np.vstack(all_faces)
-
-        # Gebäude als transparentes Modell darstellen
-
-        fig.add_trace(
-            go.Mesh3d(
-
-                x=vertices[:, 0],
-                y=vertices[:, 1],
-                z=vertices[:, 2],
-
-                i=faces[:, 0],
-                j=faces[:, 1],
-                k=faces[:, 2],
-
-                color="#B0B0B0",
-
-                opacity=0.05,
-
-                name="Gebäude",
-
-                hoverinfo="skip",
-
-                showlegend=False
-            )
-        )
+    return fig, errors

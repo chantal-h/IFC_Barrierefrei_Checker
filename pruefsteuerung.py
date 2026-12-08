@@ -1,3 +1,6 @@
+
+"""Verbindet die Regelauswahl mit den verfügbaren Prüfmethoden."""
+
 import pandas as pd
 
 from ifc_reader import (
@@ -9,22 +12,27 @@ from ifc_reader import (
 
 from checker import check_door_width
 
+from regeldatenbank.pruefung import (
+    pruefe_eigene_regel
+)
 
-# ==========================================
-# ZENTRALE PRÜFSTEUERUNG
-# ==========================================
 
 def run_checks(ifc_paths, selected_rules):
 
-    all_results = []
+    if selected_rules.empty:
 
-    # Ausgewählte Prüfregeln ermitteln
+        return pd.DataFrame()
 
-    selected_ids = selected_rules["ID"].tolist()
+    ids = selected_rules["ID"].astype(str)
 
-    # Kontrollieren, ob die Regeln unterstützt werden
+    if ids.duplicated().any():
 
-    unsupported = set(selected_ids) - {"R001"}
+        raise ValueError("Doppelte Regel-IDs.")
+
+    unsupported = [
+        i for i in ids
+        if i != "R001" and not i.startswith("E")
+    ]
 
     if unsupported:
 
@@ -32,57 +40,60 @@ def run_checks(ifc_paths, selected_rules):
             f"Noch nicht unterstützte Regeln: {unsupported}"
         )
 
-    # IFC-Modelle einlesen
-
     models = load_ifc_models(ifc_paths)
 
+    if len(models) != len(ifc_paths):
+
+        raise ValueError(
+            "Nicht alle IFC-Modelle konnten geladen werden."
+        )
+
+    all_results = []
+
     # ======================================
-    # R001 – TÜRPRÜFUNG
+    # R001 – VORDEFINIERTE TÜRPRÜFUNG
     # ======================================
 
-    if "R001" in selected_ids:
+    if "R001" in ids.values:
 
         all_doors = []
 
-        # Türen aus allen IFC-Modellen auslesen
-
-        for model, ifc_path in zip(models, ifc_paths):
+        for model, path in zip(models, ifc_paths):
 
             all_doors.extend(
-                get_door_data(model, ifc_path)
+                get_door_data(model, path)
             )
 
-        # Bestehende Türprüfung durchführen
+        standard = selected_rules.loc[
+            ids == "R001"
+        ].copy()
 
         door_results = check_door_width(
             all_doors,
-            selected_rules
+            standard
         )
 
-        # Nicht bestandene Vorprüfungen ermitteln
+        room_data = (
 
-        failed_doors = [
+            get_room_data(models)
 
-            result for result in door_results
+            if any(
+                r["Vorprüfung"]
+                == "Vorprüfung nicht bestanden"
+                for r in door_results
+            )
 
-            if result["Vorprüfung"]
-            == "Vorprüfung nicht bestanden"
-        ]
+            else []
 
-        # Raumgeometrien nur bei Bedarf auslesen
-
-        room_data = []
-
-        if failed_doors:
-
-            room_data = get_room_data(models)
-
-        # Ergebnisse ergänzen
+        )
 
         for result in door_results:
 
             result["Raumkandidaten"] = ""
-            result["Raumzuordnung"] = "Nicht untersucht"
+
+            result["Raumzuordnung"] = (
+                "Nicht untersucht"
+            )
 
             if (
                 result["Vorprüfung"]
@@ -97,9 +108,9 @@ def run_checks(ifc_paths, selected_rules):
                 if candidates:
 
                     result["Raumkandidaten"] = " | ".join(
-                        f"{room.get('Raumnummer', '')} - "
-                        f"{room.get('Raumname', '')}"
-                        for room in candidates
+                        f"{r.get('Raumnummer', '')} - "
+                        f"{r.get('Raumname', '')}"
+                        for r in candidates
                     )
 
                     result["Raumzuordnung"] = (
@@ -112,31 +123,55 @@ def run_checks(ifc_paths, selected_rules):
                         "Keine Raumkandidaten gefunden"
                     )
 
-            # Allgemeine Ergebnisstruktur
+            result.update({
 
-            result["IFC_Klasse"] = "IfcDoor"
+                "IFC_Klasse": "IfcDoor",
 
-            result["Prüfbezeichnung"] = "Türbreite"
+                "Prüfbezeichnung": "Türbreite",
 
-            result["Istwert"] = result["Gesamtbreite"]
+                "Istwert": result["Gesamtbreite"],
 
-            result["Bemerkung"] = (
-                "Vorprüfung anhand der Gesamtbreite. "
-                "Nutzbare Durchgangsbreite nicht bestätigt."
-            )
+                "Operator": ">=",
+
+                "Eigenschaft": "OverallWidth",
+
+                "Bemerkung": (
+                    "Vorprüfung anhand der Gesamtbreite. "
+                    "Nutzbare Durchgangsbreite "
+                    "nicht bestätigt."
+                )
+
+            })
 
         all_results.extend(door_results)
+
+    # ======================================
+    # PERSÖNLICHE PRÜFREGELN
+    # ======================================
+
+    for regel in selected_rules.loc[
+        ids.str.startswith("E")
+    ].to_dict("records"):
+
+        all_results.extend(
+
+            pruefe_eigene_regel(
+                models,
+                ifc_paths,
+                regel
+            )
+
+        )
 
     # ======================================
     # R002 / R003 – KORRIDORPRÜFUNG
     # ======================================
 
-    # Wird später gemeinsam mit Pascales
-    # Prüfmethoden ergänzt.
-
+    # Wird später gemeinsam mit Pascale
+    # angebunden.
 
     # ======================================
-    # ERGEBNISSE ZURÜCKGEBEN
+    # GEMEINSAME ERGEBNISSE
     # ======================================
 
     return pd.DataFrame(all_results)
