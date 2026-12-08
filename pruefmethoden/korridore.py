@@ -146,13 +146,15 @@ def pruefe_korridore(
         ].iloc[0]
     )
 
-    # Pascales Raumberechnung verwenden
+    # Gemeinsame IFC-Modelle weiterverwenden
 
     corridor_data = get_corridor_data(
 
         ifc_paths,
 
-        soll_breite=soll_breite
+        soll_breite=soll_breite,
+
+        models=models
     )
 
     # Nur erkannte Korridore berücksichtigen

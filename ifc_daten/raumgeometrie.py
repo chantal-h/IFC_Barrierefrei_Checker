@@ -121,12 +121,34 @@ def breite_messen(grundriss, nutzflaeche, soll_breite):
     return mittlere_breite, engstellen
 
 
-def get_corridor_data(ifc_paths, soll_breite=1.20):
+def get_corridor_data(
+    ifc_paths,
+    soll_breite=1.20,
+    models=None
+):
     # Liest alle Räume und gibt die Eingabeliste für den Korridor-Checker
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
 
-    modelle = [(pfad, ifcopenshell.open(pfad)) for pfad in ifc_paths]
+    # Bereits geladene IFC-Modelle weiterverwenden
+
+    if models is None:
+
+        modelle = [
+            (pfad, ifcopenshell.open(pfad))
+            for pfad in ifc_paths
+        ]
+
+    else:
+
+        if len(models) != len(ifc_paths):
+
+            raise ValueError(
+                "IFC-Modelle und Dateipfade "
+                "stimmen nicht überein."
+            )
+
+        modelle = list(zip(ifc_paths, models))
 
     # Stützen aus allen Modellen sammeln (z.B. aus dem Tragwerk)
     stuetzen = []
