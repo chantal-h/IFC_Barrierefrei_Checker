@@ -20,15 +20,16 @@ DATABASE_PATH = (
 # ==========================================
 # VERFÜGBARE REGELEINSTELLUNGEN
 # ==========================================
-
 BAUTEILE = {
     "Tür": "IfcDoor",
-    "Fenster": "IfcWindow"
+    "Fenster": "IfcWindow",
+    "Sanitärraum": "IfcSpace"
 }
 
 MESSGROESSEN = {
     "Gesamtbreite": "OverallWidth",
-    "Gesamthöhe": "OverallHeight"
+    "Gesamthöhe": "OverallHeight",
+    "Netto-Bodenfläche": "NetFloorArea"
 }
 
 OPERATOREN = {
@@ -39,7 +40,12 @@ OPERATOREN = {
     "=": "=="
 }
 
-EINHEITEN = ["m", "cm", "mm"]
+EINHEITEN = [
+    "m",
+    "cm",
+    "mm",
+    "m²"
+]
 
 
 # ==========================================
@@ -138,7 +144,32 @@ def regel_speichern(
 
     # Prüfmethode zuordnen
 
-    if (
+    if ifc_klasse == "IfcSpace":
+
+        if (
+            eigenschaft != "NetFloorArea"
+            or einheit != "m²"
+        ):
+
+            raise ValueError(
+                "Ungültige Flächenregel."
+            )
+
+        pruefmethode = "sanitaer_nutzflaeche"
+
+    elif (
+        eigenschaft not in (
+            "OverallWidth",
+            "OverallHeight"
+        )
+        or einheit not in ("m", "cm", "mm")
+    ):
+
+        raise ValueError(
+            "Ungültige Längenregel."
+        )
+
+    elif (
         ifc_klasse == "IfcDoor"
         and eigenschaft == "OverallWidth"
     ):

@@ -21,6 +21,9 @@ from regeldatenbank.speicher import (
     OPERATOREN
 )
 
+from pruefmethoden.sanitaerraeume import (
+    pruefe_sanitaer_nutzflaeche
+)
 
 # Umrechnungsfaktoren in Meter
 
@@ -95,7 +98,18 @@ def geschoss(element):
 # Persönliche Regel ausführen
 
 def pruefe_eigene_regel(models, ifc_paths, regel):
+    if (
+        regel["Prüfmethode"]
+        == "sanitaer_nutzflaeche"
+    ):
 
+        return pruefe_sanitaer_nutzflaeche(
+            models,
+            ifc_paths,
+            regel,
+            vergleich,
+            geschoss
+        )
     klasse = regel["IFC_Klasse"]
     eigenschaft = regel["Eigenschaft"]
     op = regel["Operator"]
