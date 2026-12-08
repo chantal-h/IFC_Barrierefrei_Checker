@@ -178,7 +178,7 @@ if __name__ == "__main__":
     # Test: Räume lesen und direkt mit den Regeln R002/R003 prüfen
     import pandas as pd
     from konfiguration import load_config
-    from pruefmethoden.korridor_checker import check_corridor_width, check_corridor_height
+    from pruefmethoden.korridore import check_corridor_width, check_corridor_height
 
     config = load_config()
     rules = pd.read_excel(config["rules_path"], sheet_name="Pruefregeln", header=3)
