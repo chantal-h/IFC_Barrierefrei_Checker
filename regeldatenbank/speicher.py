@@ -148,3 +148,35 @@ def regeln_laden():
             }
         )
     return regeln
+
+
+# ==========================================
+# 4. GESPEICHERTE REGEL LÖSCHEN
+# ==========================================
+
+def regel_loeschen(regel_id):
+    datenbank_erstellen()
+
+    # Ausschliesslich persönliche Regeln zulassen
+    if (
+        not isinstance(regel_id, str)
+        or not regel_id.startswith("E")
+        or not regel_id[1:].isascii()
+        or not regel_id[1:].isdigit()
+    ):
+        raise ValueError("Ungültige persönliche Regel-ID.")
+
+    # Beispiel: E005 wird zu Datenbank-ID 5
+    db_id = int(regel_id[1:])
+
+    # Ausgewählte Regel aus der Datenbank löschen
+    with closing(sqlite3.connect(DATABASE_PATH)) as conn, conn:
+        cursor = conn.execute(
+            "DELETE FROM pruefregeln WHERE id = ?",
+            (db_id,)
+        )
+
+        if cursor.rowcount != 1:
+            raise ValueError("Die Regel wurde nicht gefunden.")
+
+    return True

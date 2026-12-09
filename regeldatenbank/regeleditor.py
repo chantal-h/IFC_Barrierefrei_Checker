@@ -9,6 +9,7 @@ from regeldatenbank.standardregeln import load_rules
 from regeldatenbank.speicher import (
     regel_speichern,
     regeln_laden,
+    regel_loeschen,
     BAUTEILE,
     MESSGROESSEN,
     OPERATOREN,
@@ -67,7 +68,11 @@ def display_saved_rules():
         if active and supported:
             selected.append(regel)
         st.caption(desc if supported else desc + " · Noch nicht ausführbar")
-    st.caption(f"{len(regeln)} persönliche " "Regel(n) gespeichert.")
+    st.caption(f"{len(regeln)} persönliche Regel(n) gespeichert.")
+
+    # Verwaltung gespeicherter Regeln
+    display_delete_rule(regeln)
+
     return selected
 
 
@@ -205,3 +210,62 @@ def display_rule_editor():
         display_rule_template()
     else:
         display_new_rule()
+
+
+# ==========================================
+# 6. PERSÖNLICHE REGEL LÖSCHEN
+# ==========================================
+
+def display_delete_rule(regeln):
+
+    with st.expander("Persönliche Regel löschen"):
+
+        # Gespeicherte Regeln für Auswahl vorbereiten
+        regel_liste = {
+            regel["ID"]: regel["Prüfbezeichnung"]
+            for regel in regeln
+        }
+
+        # Zu löschende Regel auswählen
+        rid = st.selectbox(
+            "Zu löschende Prüfregel",
+            list(regel_liste.keys()),
+            format_func=lambda r: f"{r} – {regel_liste[r]}",
+            index=None,
+            placeholder="Prüfregel auswählen",
+            key="regel_loeschen_auswahl"
+        )
+
+        if rid is None:
+            return
+
+        # Sicherheitsbestätigung
+        st.warning(
+            "Die ausgewählte Regel wird dauerhaft gelöscht."
+        )
+
+        bestaetigt = st.checkbox(
+            "Ich möchte diese Regel endgültig löschen.",
+            key=f"loeschen_bestaetigen_{rid}"
+        )
+
+        # Löschbutton
+        loeschen = st.button(
+            "Regel löschen",
+            disabled=not bestaetigt,
+            key=f"regel_loeschen_{rid}"
+        )
+
+        # Löschung ausführen
+        if loeschen:
+            try:
+                regel_loeschen(rid)
+
+                st.session_state["regel_speicher_meldung"] = (
+                    f"Regel {rid} wurde erfolgreich gelöscht."
+                )
+
+                st.rerun()
+
+            except (ValueError, OSError, sqlite3.Error) as error:
+                st.error(str(error))
