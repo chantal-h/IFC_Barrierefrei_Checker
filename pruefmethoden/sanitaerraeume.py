@@ -94,6 +94,57 @@ def get_net_floor_area(model, raum):
             return (None, "Widersprüchliche Flächenangaben")
     return erster_wert, quelle
 
+# ==========================================
+# GEOMETRISCHE RAUMABMESSUNGEN BESTIMMEN
+# ==========================================
+
+def rechteck_abmessungen(grundriss):
+    # Nur gültige, zusammenhängende Grundrisse
+    # ohne innere Aussparungen berücksichtigen
+    if grundriss is None or grundriss.is_empty:
+        return None
+
+    if grundriss.geom_type != "Polygon":
+        return None
+
+    if not grundriss.is_valid or grundriss.interiors:
+        return None
+
+    # Gedrehtes umschliessendes Rechteck bestimmen
+    rechteck = grundriss.minimum_rotated_rectangle
+
+    if rechteck.geom_type != "Polygon":
+        return None
+
+    if rechteck.area <= 0:
+        return None
+
+    # Prüfen, ob der Raum annähernd rechteckig ist
+    abweichung = abs(rechteck.area - grundriss.area)
+
+    if abweichung / rechteck.area > 0.001:
+        return None
+
+    if grundriss.boundary.hausdorff_distance(
+        rechteck.boundary
+    ) > 0.002:
+        return None
+
+    # Seitenlängen des Rechtecks berechnen
+    punkte = list(rechteck.exterior.coords)
+
+    seiten = [
+        math.hypot(
+            punkte[i + 1][0] - punkte[i][0],
+            punkte[i + 1][1] - punkte[i][1]
+        )
+        for i in range(4)
+    ]
+
+    breite = min(seiten)
+    laenge = max(seiten)
+
+    return breite, laenge
 
 # ==========================================
 # 4. SANITÄRRAUMPRÜFUNG
