@@ -7,7 +7,7 @@ from ifc_daten.raumgeometrie import (
 )
 
 
-from pruefmethoden.eigene_regeln import geschoss
+from ifc_daten.bauteildaten import geschoss
 
 
 # ==========================================

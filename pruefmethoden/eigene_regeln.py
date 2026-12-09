@@ -2,14 +2,11 @@
 """Numerische IFC-Attributprüfungen für persönliche Regeln."""
 
 import math
-import operator
 
 from ifcopenshell.util.unit import calculate_unit_scale
 
-from ifcopenshell.util.element import (
-    get_container,
-    get_aggregate
-)
+from ifc_daten.bauteildaten import geschoss
+from pruefmethoden.grundlagen import vergleich
 
 from ifcopenshell.util.placement import (
     get_local_placement
@@ -34,65 +31,6 @@ EINHEIT_IN_M = {
 }
 
 
-# Vergleichsoperatoren
-
-VERGLEICHE = {
-    ">=": operator.ge,
-    "<=": operator.le,
-    ">": operator.gt,
-    "<": operator.lt,
-    "==": operator.eq
-}
-
-
-def vergleich(ist_m, soll_m, op):
-
-    # Kleine Toleranz gegen numerische
-    # Rundungsfehler, nicht bauliche Toleranz
-
-    if math.isclose(
-        ist_m,
-        soll_m,
-        rel_tol=0,
-        abs_tol=1e-9
-    ):
-
-        return op in (">=", "<=", "==")
-
-    return VERGLEICHE[op](ist_m, soll_m)
-
-
-# Geschosszuordnung ermitteln
-
-def geschoss(element):
-
-    current = element
-    seen = set()
-
-    while current is not None and current.id() not in seen:
-
-        seen.add(current.id())
-
-        storey = (
-            current
-            if current.is_a("IfcBuildingStorey")
-            else get_container(
-                current,
-                ifc_class="IfcBuildingStorey"
-            )
-        )
-
-        if storey is not None:
-
-            return str(
-                storey.Name
-                or storey.LongName
-                or storey.GlobalId
-            ).strip()
-
-        current = get_aggregate(current)
-
-    return None
 
 
 # Persönliche Regel ausführen

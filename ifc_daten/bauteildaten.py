@@ -7,6 +7,39 @@ import ifcopenshell.geom
 from ifcopenshell.util.shape import get_vertices
 from ifcopenshell.util.element import get_aggregate
 
+# Geschosszuordnung ermitteln
+
+def geschoss(element):
+
+    current = element
+    seen = set()
+
+    while current is not None and current.id() not in seen:
+
+        seen.add(current.id())
+
+        storey = (
+            current
+            if current.is_a("IfcBuildingStorey")
+            else get_container(
+                current,
+                ifc_class="IfcBuildingStorey"
+            )
+        )
+
+        if storey is not None:
+
+            return str(
+                storey.Name
+                or storey.LongName
+                or storey.GlobalId
+            ).strip()
+
+        current = get_aggregate(current)
+
+    return None
+
+
 # 1. IFC-Modelle einlesen
 
 def load_ifc_models(ifc_paths):
