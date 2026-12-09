@@ -443,7 +443,24 @@ def display_model(ifc_paths, results, model_key):
         st.info("Bitte zuerst IFC-Modelle importieren.")
         return
 
-    storeys = get_storey_names(ifc_paths)
+        # --------------------------------------------------
+    # GESCHOSSE ZWISCHENSPEICHERN
+    # --------------------------------------------------
+
+    geschoss_cache = st.session_state.get("geschoss_cache")
+
+    if (
+        geschoss_cache is None
+        or geschoss_cache["modell"] != model_key
+    ):
+        geschoss_cache = {
+            "modell": model_key,
+            "geschosse": get_storey_names(ifc_paths)
+        }
+
+        st.session_state["geschoss_cache"] = geschoss_cache
+
+    storeys = geschoss_cache["geschosse"]
 
     left, right = st.columns([1, 4], gap="medium")
 
@@ -544,13 +561,62 @@ def display_model(ifc_paths, results, model_key):
                 else "Gebäudemodell mit aktuellen Prüfergebnissen"
             )
 
-            with st.spinner("3D-Gebäudemodell wird geladen..."):
-                fig, errors = create_3d_view(
-                    ifc_paths,
-                    results,
-                    show_building=show_building,
-                    selected_floor=floor
+                        # ------------------------------------------
+            # 3D-MODELL ZWISCHENSPEICHERN
+            # ------------------------------------------
+
+            viewer_key = (
+                model_key,
+                show_building,
+                None if floor is None else tuple(sorted(floor))
+            )
+
+            # Temporäre Dateipfade vereinheitlichen
+            cache_results = results.copy()
+
+            if not cache_results.empty:
+                modell_index = {
+                    str(path): i
+                    for i, path in enumerate(ifc_paths)
+                }
+
+                cache_results["Modell"] = (
+                    cache_results["Modell"]
+                    .map(lambda p: modell_index[str(p)])
                 )
+
+            viewer_cache = st.session_state.get("viewer_cache")
+
+            # Notwendigkeit einer Neuberechnung prüfen
+            neu_berechnen = (
+                viewer_cache is None
+                or viewer_cache["key"] != viewer_key
+                or not viewer_cache["results"].equals(cache_results)
+            )
+
+            if neu_berechnen:
+                with st.spinner("3D-Gebäudemodell wird geladen..."):
+                    fig, errors = create_3d_view(
+                        ifc_paths,
+                        results,
+                        show_building=show_building,
+                        selected_floor=floor
+                    )
+
+                st.session_state["viewer_cache"] = {
+                    "key": viewer_key,
+                    "results": cache_results,
+                    "fig": fig,
+                    "errors": errors
+                }
+
+                print("3D-Viewer: Neu berechnet")
+
+            else:
+                fig = viewer_cache["fig"]
+                errors = viewer_cache["errors"]
+
+                print("3D-Viewer: Zwischenspeicher verwendet")
 
             st.plotly_chart(fig)
 
